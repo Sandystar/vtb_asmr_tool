@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
     QFileDialog,
     QHBoxLayout,
@@ -76,7 +76,7 @@ class ResourceTransferPage(QWidget):
         self._login_button = QPushButton("刷新 FNOS 认证")
         self._login_button.clicked.connect(self.login_requested.emit)
         actions.body_layout.addWidget(self._login_button)
-        self._login_status = StatusLabel("使用当前本地认证配置。")
+        self._login_status = StatusLabel("转存时自动复用已保存的认证。")
         actions.body_layout.addWidget(self._login_status)
         label = QLabel("抓取日志")
         label.setObjectName("fieldLabel")

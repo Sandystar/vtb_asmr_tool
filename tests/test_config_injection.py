@@ -6,7 +6,6 @@ from pathlib import Path
 
 import pytest
 
-from spider_vtbasmr.manager.base_config import SpiderBaseConfig
 from spider_vtbasmr.manager.config_manager import ConfigManager
 from spider_vtbasmr.manager.vtb_config_manager import VtbConfigManager
 from spider_vtbasmr_gui.config import AppConfig, AppConfigManager
@@ -183,14 +182,14 @@ def test_app_config_manager_saves_fixed_files_and_preserves_hidden_fields(tmp_pa
 
     saved_base = json.loads(paths.spider_base_config_path.read_text(encoding="utf-8"))
     assert saved_base["login_info"]["username"] == "updated-user"
-    assert saved_base["login_info"]["storage_state"] == {"cookies": [], "origins": []}
+    assert "storage_state" not in saved_base["login_info"]
     assert saved_base["future_setting"] == {"keep": True}
     saved_vtb = json.loads(paths.vtb_list_config_path.read_text(encoding="utf-8"))
     assert list(saved_vtb) == ["renamed"]
     assert saved_vtb["renamed"]["archive_file_path"] == ".data/archive/renamed.txt"
     saved_fnos = json.loads(paths.fnos_config_path.read_text(encoding="utf-8"))
-    assert saved_fnos["cookie"] == "opaque-cookie"
-    assert saved_fnos["device_id"] == "device-id"
+    assert saved_fnos["cookie"] is None
+    assert saved_fnos["device_id"] is None
     assert saved_fnos["trans_share_dir"] == "/updated-transfer"
     assert saved_fnos["download_dir"] == "/updated-nas"
     assert saved_fnos["future_setting"] == {"keep": True}
@@ -198,7 +197,7 @@ def test_app_config_manager_saves_fixed_files_and_preserves_hidden_fields(tmp_pa
     assert saved_seven_zip["7z_path"] == "thirdtool/7-Zip/7z.exe"
     assert saved_seven_zip["future_setting"] == {"keep": True}
     assert saved.fnos_config is not None
-    assert saved.fnos_config.credential.cookie == "opaque-cookie"
+    assert saved.fnos_config.credential.cookie is None
 
 
 def test_vtb_list_store_saves_name_keys_and_project_relative_paths(tmp_path: Path) -> None:
@@ -286,13 +285,13 @@ def test_fnos_store_preserves_hidden_and_unknown_fields(tmp_path: Path) -> None:
     store = FnosCredentialStore(config_path)
     updated = store.update_visible_fields(
         base_url=" http://fnos.test/ ",
-        username=" new-user ",
+        username=" user ",
         password=" new-password ",
     )
     payload = json.loads(config_path.read_text(encoding="utf-8"))
 
     assert updated.base_url == "http://fnos.test/"
-    assert updated.username == "new-user"
+    assert updated.username == "user"
     assert updated.password == "new-password"
     assert updated.cookie == "opaque-cookie"
     assert updated.device_id == "device-id"
@@ -325,6 +324,55 @@ def test_fnos_store_atomic_write_keeps_previous_file_on_replace_failure(
 
     assert config_path.read_text(encoding="utf-8") == previous_payload
     assert list(config_path.parent.glob(f".{config_path.name}.*.tmp")) == []
+
+
+@pytest.mark.parametrize("field,value", [("base_url", "http://other.test"), ("username", "other")])
+def test_fnos_identity_change_invalidates_old_session(tmp_path: Path, field: str, value: str) -> None:
+    store = FnosCredentialStore(tmp_path / "fnos.json")
+    store.save(
+        FnosCredential(
+            base_url="http://fnos.test",
+            username="user",
+            cookie="token",
+            device_id="device",
+            storage_state={"cookies": [], "origins": []},
+        )
+    )
+    values = {"base_url": "http://fnos.test", "username": "user", "password": "new-password"}
+    values[field] = value
+    updated = store.update_visible_fields(**values)
+    assert updated.cookie is None
+    assert updated.device_id is None
+    assert updated.storage_state is None
+
+
+def test_saving_visible_config_after_auth_preserves_latest_session(tmp_path: Path) -> None:
+    paths = ProjectPaths.from_root(tmp_path)
+    write_fixed_configs(paths)
+    manager = AppConfigManager(project_paths=paths)
+    visible_config = manager.load()
+    store = FnosCredentialStore(paths.fnos_config_path)
+    state = {"cookies": [], "origins": [{"origin": "http://fnos.test", "localStorage": []}]}
+    store.save(replace(store.load(), cookie="latest-token", storage_state=state))
+    manager.save(visible_config)
+    assert store.load().cookie == "latest-token"
+    assert store.load().storage_state == state
+
+
+def test_invalid_list_does_not_partially_save_other_sections(tmp_path: Path) -> None:
+    paths = ProjectPaths.from_root(tmp_path)
+    write_fixed_configs(paths)
+    manager = AppConfigManager(project_paths=paths)
+    config = manager.load()
+    before = paths.spider_base_config_path.read_bytes()
+    submitted = replace(
+        config,
+        spider_base_config=replace(config.spider_base_config, username="changed"),
+        vtb_list_config=VtbListConfig((VtbListItem("name", "", "archive", "save"),)),
+    )
+    with pytest.raises(ValueError):
+        manager.save(submitted)
+    assert paths.spider_base_config_path.read_bytes() == before
 
 
 def test_seven_zip_store_missing_path_stays_unset(tmp_path: Path) -> None:

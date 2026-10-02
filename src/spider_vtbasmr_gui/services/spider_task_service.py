@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass
 from typing import Callable
 
@@ -41,16 +40,12 @@ class SpiderTaskService:
 
     def load_vtb_tag_options(self) -> list[VtbTagOption]:
         context = self._context_provider.require()
-        payload = json.loads(context.vtb_config.config_path.read_text(encoding="utf-8-sig"))
-        if not isinstance(payload, dict):
-            raise ValueError("VTB 配置必须是 JSON object")
         return [
             VtbTagOption(
-                tag_name=str(tag_name),
-                display_name=str(raw_config.get("name") or tag_name),
+                tag_name=tag_name,
+                display_name=context.vtb_config.get_vtb_config(tag_name).name,
             )
-            for tag_name, raw_config in payload.items()
-            if isinstance(raw_config, dict)
+            for tag_name in context.vtb_config.get_all_vtb_names()
         ]
 
     def run_login(self) -> LoginTaskResult:
@@ -105,12 +100,18 @@ class SpiderTaskService:
     def _result(result: BatchCrawlResult) -> CrawlTaskResult:
         success_count = len(result.crawl_summaries)
         failed_count = len(result.failed_tag_names)
+        details = (
+            "\n" + "\n".join(f"{tag}：{message}" for tag, message in result.failed_tag_errors.items())
+            if result.failed_tag_errors
+            else ""
+        )
+        if result.stopped_reason == "daily_limit_reached":
+            details += "\n已达每日访问上限，剩余任务未执行。"
         return CrawlTaskResult(
             crawl_summaries=result.crawl_summaries,
             failed_tag_names=result.failed_tag_names,
             log_file_path=result.log_file_path,
             summary_text=(
-                f"抓取完成：成功 {success_count} 项，失败 {failed_count} 项。"
-                f" 日志：{result.log_file_path}"
+                f"抓取完成：成功 {success_count} 项，失败 {failed_count} 项。 日志：{result.log_file_path}{details}"
             ),
         )

@@ -21,9 +21,7 @@ def ensure_authenticated_page(
     resolved_origin = expected_site_origin.rstrip("/")
     current_url = str(page.url)
     if _is_login_page(page, current_url=current_url, expected_site_origin=resolved_origin):
-        raise AuthenticationRequiredError(
-            "站点登录态已失效，请在“登录与抓取”页面重新登录后再抓取。"
-        )
+        raise AuthenticationRequiredError("站点登录态已失效，请在“登录与抓取”页面重新登录后再抓取。")
 
     parsed_url = urlparse(current_url)
     expected_url = urlparse(resolved_origin)

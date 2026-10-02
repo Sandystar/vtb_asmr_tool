@@ -138,3 +138,34 @@ def test_decompress_detects_and_extracts_nested_archive_with_trailing_text(
     assert [archive.name for archive, _, _ in calls] == ["outer-container", nested_name]
     assert calls[1][1] == target / "Tag" / "2026" / "07" / "2026.07.20"
     assert (calls[1][1] / "video.mp4").is_file()
+
+
+def test_plain_archive_extracts_once_and_ignores_stale_temporary_archives(tmp_path: Path, monkeypatch) -> None:
+    service, _ = build_service(tmp_path, {"outer": "zip", "stale": "7z"})
+    source = tmp_path / "source"
+    date_dir = source / "Tag" / "123" / "2026-09-27"
+    (date_dir / "temp").mkdir(parents=True)
+    outer = date_dir / "outer"
+    outer.touch()
+    (date_dir / "temp" / "stale").touch()
+    calls: list[Path] = []
+
+    def extract(_seven_zip: Path, archive: Path, output: Path, _password: str | None) -> None:
+        calls.append(archive)
+        (output / "audio.mp3").write_text("audio", encoding="utf-8")
+
+    monkeypatch.setattr(service, "_extract", extract)
+    service.decompress(source, tmp_path / "target")
+    assert calls == [outer]
+    assert (tmp_path / "target/Tag/2026/09/2026.09.27/audio.mp3").read_text() == "audio"
+    assert list((date_dir / "temp").iterdir()) == [date_dir / "temp" / "stale"]
+
+
+def test_archive_signature_avoids_starting_subprocess(tmp_path: Path) -> None:
+    archive = tmp_path / "unknown-extension"
+    archive.write_bytes(b"7z\xbc\xaf\x27\x1c" + b"\0" * 100)
+
+    def unexpected(*_: object, **__: object) -> None:
+        raise AssertionError("7z should not be launched for known signatures")
+
+    assert SevenZipArchiveProbe(tmp_path / "7z.exe", runner=unexpected).detect_format(archive) == "7z"

@@ -8,6 +8,9 @@
   "appid": "116623829",
   "product": "netdisk",
   "device_id": null,
+  "storage_state": null,
+  "browser_channel": null,
+  "use_system_proxy": true,
   "trans_share_dir": null,
   "download_dir": null
 }

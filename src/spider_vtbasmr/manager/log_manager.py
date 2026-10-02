@@ -1,12 +1,12 @@
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
 from spider_vtbasmr.manager.config_manager import ConfigManager
 from spider_vtbasmr.scraper.detail_page_scraper import DownloadLinkItem
+from spider_vtbasmr.storage import atomic_write_json, read_json
 
 
 @dataclass(slots=True)
@@ -34,7 +34,9 @@ class LogManager:
         config_manager: ConfigManager | None = None,
     ) -> None:
         self._config_manager = config_manager or ConfigManager()
-        resolved_log_dir_path = Path(log_dir_path) if log_dir_path is not None else self._config_manager.get_log_dir_path()
+        resolved_log_dir_path = (
+            Path(log_dir_path) if log_dir_path is not None else self._config_manager.get_log_dir_path()
+        )
         self.log_dir_path = resolved_log_dir_path
         self.log_file_name = self._resolve_log_file_name(log_file_name)
         self.log_file_path = self.log_dir_path / self.log_file_name
@@ -43,22 +45,11 @@ class LogManager:
         self.log_dir_path.mkdir(parents=True, exist_ok=True)
         output_data = self._load_existing_records()
         output_data.append(log_record.to_dict())
-        self.log_file_path.write_text(
-            json.dumps(output_data, ensure_ascii=False, indent=2),
-            encoding="utf-8",
-        )
+        atomic_write_json(self.log_file_path, output_data)
         return self.log_file_path
 
     def _load_existing_records(self) -> list[dict[str, object]]:
-        if not self.log_file_path.exists():
-            return []
-
-        try:
-            loaded_data = json.loads(self.log_file_path.read_text(encoding="utf-8"))
-        except Exception:
-            return []
-        if not isinstance(loaded_data, list):
-            return []
+        loaded_data = read_json(self.log_file_path, expected_type=list, missing=[])
         return [item for item in loaded_data if isinstance(item, dict)]
 
     @staticmethod
@@ -69,4 +60,4 @@ class LogManager:
                 return normalized_log_file_name
             return f"{normalized_log_file_name}.json"
 
-        return f"{datetime.now().strftime('%Y-%m-%d %H-%M-%S')}.json"
+        return f"{datetime.now().strftime('%Y-%m-%d %H-%M-%S-%f')}.json"

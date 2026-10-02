@@ -1,6 +1,7 @@
 from urllib.parse import urlparse
 
-from playwright.sync_api import Page, TimeoutError as PlaywrightTimeoutError
+from playwright.sync_api import Page
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 from spider_vtbasmr.manager.config_manager import ConfigManager
 

@@ -37,10 +37,7 @@ def test_data_config_page_is_vertical_and_hides_internal_state() -> None:
     assert page._markers.item(0).text() == "https://pan.baidu.com/s"
     assert page._markers.height() < 80
     assert page._markers.editTriggers() == page._markers.EditTrigger.NoEditTriggers
-    assert not any(
-        button.text() in {"新增链接标记", "删除选中"}
-        for button in page.findChildren(QPushButton)
-    )
+    assert not any(button.text() in {"新增链接标记", "删除选中"} for button in page.findChildren(QPushButton))
     assert page._log_dir.objectName() == ""
     assert page.findChild(type(page._markers), "markerList") is page._markers
     page.close()
@@ -129,11 +126,12 @@ def test_vtb_list_section_supports_edit_add_and_delete() -> None:
     assert len(page._vtb_item_editors) == 2
     first = page._vtb_item_editors[0]
     assert not any(label.text() == "抓取目标" for label in first.findChildren(QLabel))
-    assert [
-        label.text()
-        for label in first.findChildren(QLabel)
-        if label.objectName() == "vtbTableLabel"
-    ] == ["名字", "链接", "归档记录文件", "保存文件夹"]
+    assert [label.text() for label in first.findChildren(QLabel) if label.objectName() == "vtbTableLabel"] == [
+        "名字",
+        "链接",
+        "归档记录文件",
+        "保存文件夹",
+    ]
     assert not any(button.text() == "浏览" for button in first.findChildren(QPushButton))
     rows = [widget for widget in first.findChildren(QWidget) if widget.objectName() == "vtbTableRow"]
     assert len(rows) == 4

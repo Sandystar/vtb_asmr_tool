@@ -29,6 +29,10 @@ class ResourceTransferController(QObject):
 
     def refresh(self) -> None:
         try:
+            self._page.show_login_status(self._service.auth_status())
+        except Exception as error:
+            self._page.show_login_status(f"认证配置不可用：{error}", "warning")
+        try:
             path = self._service.default_log_directory()
         except Exception as error:
             self._page.show_parse_status(f"日志目录不可用：{error}", "warning")
@@ -38,8 +42,8 @@ class ResourceTransferController(QObject):
 
     def login(self) -> None:
         self._page.show_login_status(
-            "正在打开独立浏览器。请先完成 FNOS 登录；进入百度网盘后，"
-            "请手动勾选用户协议和隐私协议，再点击“授权登录”。",
+            "正在检查已保存的认证。需要重新登录时会打开飞牛桌面，并从桌面启动百度网盘；"
+            "如需重新授权，请手动勾选用户协议和隐私协议，再点击“授权登录”。",
             "warning",
         )
         self._tasks.run(
@@ -79,4 +83,5 @@ class ResourceTransferController(QObject):
 
     def _transfer_succeeded(self, result: object) -> None:
         assert isinstance(result, ResourceTransferResult)
-        self._page.show_transfer_status(result.summary_text, "success")
+        tone = "success" if not result.failures and result.download_submitted else "warning"
+        self._page.show_transfer_status(result.summary_text, tone)

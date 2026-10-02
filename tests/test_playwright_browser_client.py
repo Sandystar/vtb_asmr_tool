@@ -1,6 +1,6 @@
-from types import SimpleNamespace
-from pathlib import Path
 import os
+from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from playwright.sync_api import Error as PlaywrightError
@@ -59,7 +59,7 @@ def test_frozen_browser_path_uses_bundled_playwright(
 
 def test_save_storage_state_reports_closed_login_window() -> None:
     class ClosedContext:
-        def storage_state(self) -> None:
+        def storage_state(self, **_: object) -> None:
             raise PlaywrightError("closed before saving")
 
     client = object.__new__(PlaywrightBrowserClient)

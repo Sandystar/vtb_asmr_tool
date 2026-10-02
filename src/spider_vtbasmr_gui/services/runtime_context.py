@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 
 from spider_vtbasmr.manager.config_manager import ConfigManager
 from spider_vtbasmr.manager.vtb_config_manager import VtbConfigManager
@@ -23,6 +24,10 @@ class RuntimeContextProvider:
         self._project_paths = project_paths
         self._context: RuntimeContext | None = None
         self._error: str | None = None
+
+    @property
+    def project_paths(self) -> ProjectPaths:
+        return self._project_paths
 
     @property
     def error(self) -> str | None:
@@ -68,7 +73,7 @@ class RuntimeContextProvider:
         return self._context
 
     @staticmethod
-    def _required_file(path_value, label: str):
+    def _required_file(path_value: Path, label: str) -> Path:
         path = path_value.expanduser().resolve(strict=False)
         if not path.is_file():
             raise FileNotFoundError(f"{label}文件不存在: {path}")

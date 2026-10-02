@@ -1,17 +1,11 @@
 from __future__ import annotations
 
 import json
-import sys
 from pathlib import Path
 from urllib.parse import urlparse
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-SOURCE_ROOT = PROJECT_ROOT / "src"
-
-if str(SOURCE_ROOT) not in sys.path:
-    sys.path.insert(0, str(SOURCE_ROOT))
-
 from spider_vtbasmr.manager.vtb_config_manager import VtbConfigManager
+from spider_vtbasmr.storage import atomic_write_text
 
 
 def main() -> None:
@@ -59,9 +53,8 @@ def fix_archive_file(*, archive_file_path: Path, save_dir_path: Path) -> dict[st
 
     if fixed_archive_item_ids != original_archive_item_ids:
         archive_file_path.parent.mkdir(parents=True, exist_ok=True)
-        archive_file_path.write_text(
-            "".join(f"{archive_item_id}\n" for archive_item_id in fixed_archive_item_ids),
-            encoding="utf-8",
+        atomic_write_text(
+            archive_file_path, "".join(f"{archive_item_id}\n" for archive_item_id in fixed_archive_item_ids)
         )
 
     return {
@@ -143,11 +136,7 @@ def extract_short_archive_item_id(archive_item_id: str) -> str:
 def load_archive_item_ids(archive_file_path: Path) -> list[str]:
     if not archive_file_path.exists():
         return []
-    return [
-        line.strip()
-        for line in archive_file_path.read_text(encoding="utf-8").splitlines()
-        if line.strip()
-    ]
+    return [line.strip() for line in archive_file_path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
 def archive_item_ids_match(left_archive_item_id: str, right_archive_item_id: str) -> bool:

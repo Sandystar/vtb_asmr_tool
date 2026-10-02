@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import http.client
 import json
 import ssl
 import urllib.error
@@ -8,10 +9,11 @@ import urllib.request
 from typing import Any, Callable
 
 from spider_vtbasmr_gui.config.fnos_config import FnosCredential
-
-
-class NetdiskGatewayError(RuntimeError):
-    pass
+from spider_vtbasmr_gui.integrations.netdisk.errors import (
+    NetdiskAuthenticationError,
+    NetdiskConnectionError,
+    NetdiskGatewayError,
+)
 
 
 class NetdiskGateway:
@@ -30,7 +32,7 @@ class NetdiskGateway:
         credential.require_api_access()
         self._credential = credential
         self._base_url = str(credential.base_url).rstrip("/")
-        self._opener = opener or urllib.request.urlopen
+        self._opener = opener or (urllib.request.urlopen if credential.use_system_proxy else self._open_direct)
         self._timeout_seconds = timeout_seconds
 
     @property
@@ -85,15 +87,26 @@ class NetdiskGateway:
                 payload = json.loads(response.read().decode("utf-8"))
         except urllib.error.HTTPError as error:
             error.close()
+            if error.code in {401, 403}:
+                raise NetdiskAuthenticationError("FNOS 认证已失效，请刷新认证") from error
             raise NetdiskGatewayError(f"FNOS 请求失败: status={error.code}") from error
-        except (urllib.error.URLError, TimeoutError) as error:
-            raise NetdiskGatewayError("FNOS 请求失败: 网络连接异常") from error
-        except json.JSONDecodeError as error:
+        except (urllib.error.URLError, OSError, http.client.HTTPException) as error:
+            raise NetdiskConnectionError("FNOS 请求失败: 网络连接异常，请检查 NAS 地址和网络") from error
+        except (json.JSONDecodeError, UnicodeDecodeError) as error:
             raise NetdiskGatewayError("FNOS 返回了无效 JSON") from error
 
         if not isinstance(payload, dict):
             raise NetdiskGatewayError("FNOS 响应必须是 JSON object")
         return payload
+
+    @staticmethod
+    def _open_direct(request: urllib.request.Request, *, context: ssl.SSLContext | None, timeout: float) -> Any:
+        # Direct access can be selected for NAS addresses intercepted by a desktop proxy.
+        opener = urllib.request.build_opener(
+            urllib.request.ProxyHandler({}),
+            urllib.request.HTTPSHandler(context=context),
+        )
+        return opener.open(request, timeout=timeout)
 
     def _default_headers(self) -> dict[str, str]:
         cookie = str(self._credential.cookie or "")

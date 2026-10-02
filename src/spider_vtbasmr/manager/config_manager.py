@@ -2,8 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from spider_vtbasmr.manager.base_config import BaseConfigStore, SpiderBaseConfig
-
+from spider_vtbasmr.manager.base_config import BaseConfigStore
 
 DEFAULT_CONFIG_PATH = Path("config/vtbasmr_base.json")
 

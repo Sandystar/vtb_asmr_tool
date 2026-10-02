@@ -1,10 +1,10 @@
-import json
 import re
 from pathlib import Path
 from time import time
 
 from spider_vtbasmr.scraper.detail_page_scraper import DetailPageResult
 from spider_vtbasmr.scraper.tag_page_scraper import CoverItem
+from spider_vtbasmr.storage import atomic_write_json
 
 
 class SaveManager:
@@ -28,10 +28,7 @@ class SaveManager:
             "cover_item": cover_item.to_dict(),
             "detail_page_result": detail_page_result.to_dict(),
         }
-        target_file_path.write_text(
-            json.dumps(output_data, ensure_ascii=False, indent=2),
-            encoding="utf-8",
-        )
+        atomic_write_json(target_file_path, output_data)
         return target_file_path
 
     def resolve_published_at(self, *, detail_published_at: str, cover_published_at: str) -> str:
@@ -45,6 +42,8 @@ class SaveManager:
         )
 
     def _build_target_file_path(self, post_id: str, published_at: str) -> Path:
+        if not post_id or post_id in {".", ".."} or any(character in post_id for character in "/\\"):
+            raise ValueError("投稿 ID 不能包含路径分隔符或为空")
         year_text, month_text = self._extract_year_month(published_at)
         return self.save_dir_path / year_text / month_text / f"{post_id}.json"
 

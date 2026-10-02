@@ -1,17 +1,10 @@
 from __future__ import annotations
 
 import json
-import sys
 from pathlib import Path
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-SOURCE_ROOT = PROJECT_ROOT / "src"
-
-if str(SOURCE_ROOT) not in sys.path:
-    sys.path.insert(0, str(SOURCE_ROOT))
-
 from spider_vtbasmr.manager.vtb_config_manager import VtbConfigManager
-
+from spider_vtbasmr.storage import atomic_write_json
 
 DEFAULT_SAVE_TIMESTAMP = 0
 
@@ -50,10 +43,7 @@ def fix_saved_detail_timestamp(*, save_dir_path: Path, default_save_timestamp: i
             continue
 
         json_data["save_timestamp"] = default_save_timestamp
-        json_file_path.write_text(
-            json.dumps(json_data, ensure_ascii=False, indent=2),
-            encoding="utf-8",
-        )
+        atomic_write_json(json_file_path, json_data)
         fixed_file_count += 1
 
     return {

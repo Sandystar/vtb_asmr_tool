@@ -39,10 +39,15 @@ class TaskCoordinator(QObject):
             self._busy = False
             self.busy_changed.emit(False, "等待下一步操作。")
 
-        self._task_runner.run(
-            task,
-            on_success=on_success,
-            on_error=handle_error,
-            on_finished=handle_finished,
-        )
+        try:
+            self._task_runner.run(
+                task,
+                on_success=on_success,
+                on_error=handle_error,
+                on_finished=handle_finished,
+            )
+        except RuntimeError as error:
+            handle_finished()
+            on_error(f"无法启动后台任务：{error}")
+            return False
         return True

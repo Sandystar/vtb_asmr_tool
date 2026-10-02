@@ -21,9 +21,7 @@ def project_version(pyproject_path: Path) -> str:
         payload = tomllib.load(pyproject_file)
     version = str(payload.get("project", {}).get("version", "")).strip()
     if not SEMVER_PATTERN.fullmatch(version):
-        raise ValueError(
-            "[project].version must use Semantic Versioning: MAJOR.MINOR.PATCH"
-        )
+        raise ValueError("[project].version must use Semantic Versioning: MAJOR.MINOR.PATCH")
     return version
 
 
@@ -82,17 +80,11 @@ def stage_playwright_browsers(target_dir: Path) -> None:
 
     cache_root = chromium_executable.parents[2]
     chromium_revision = chromium_executable.parents[1].name.removeprefix("chromium-")
-    registry_path = (
-        Path(sys.executable).resolve().parent
-        / "Lib/site-packages/playwright/driver/package/browsers.json"
-    )
+    registry_path = Path(sys.executable).resolve().parent / "Lib/site-packages/playwright/driver/package/browsers.json"
     if not registry_path.is_file():
         import playwright
 
-        registry_path = (
-            Path(playwright.__file__).resolve().parent
-            / "driver/package/browsers.json"
-        )
+        registry_path = Path(playwright.__file__).resolve().parent / "driver/package/browsers.json"
     registry = json.loads(registry_path.read_text(encoding="utf-8"))
     revisions = {
         str(item["name"]): str(item["revision"])
@@ -113,8 +105,7 @@ def stage_playwright_browsers(target_dir: Path) -> None:
     missing = [str(path) for path in required_dirs if not path.is_dir()]
     if missing:
         raise FileNotFoundError(
-            "Playwright browser components are missing. Run "
-            "`python -m playwright install chromium` before building."
+            "Playwright browser components are missing. Run `python -m playwright install chromium` before building."
         )
 
     shutil.rmtree(target_dir, ignore_errors=True)

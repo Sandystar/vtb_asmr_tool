@@ -1,23 +1,47 @@
 from __future__ import annotations
 
-import json
-from dataclasses import asdict, dataclass, fields, replace
+from dataclasses import asdict, dataclass, field, fields, replace
 from pathlib import Path
-from tempfile import NamedTemporaryFile
 from typing import Mapping
+from urllib.parse import urlsplit
+
+from spider_vtbasmr.storage import atomic_write_json, read_json
 
 
 @dataclass(frozen=True, slots=True)
 class FnosCredential:
     base_url: str | None = None
     username: str | None = None
-    password: str | None = None
-    cookie: str | None = None
+    password: str | None = field(default=None, repr=False)
+    cookie: str | None = field(default=None, repr=False)
     verify_ssl: bool = True
     language: str = "zh-CN"
     appid: str = "116623829"
     product: str = "netdisk"
     device_id: str | None = None
+    storage_state: dict[str, object] | None = field(default=None, repr=False, compare=False)
+    browser_channel: str | None = None
+    use_system_proxy: bool = True
+
+    def __post_init__(self) -> None:
+        for name in ("base_url", "username", "password", "cookie", "device_id", "browser_channel"):
+            value = getattr(self, name)
+            if value is not None and not isinstance(value, str):
+                raise ValueError(f"FNOS 配置 {name} 必须是字符串")
+        if not isinstance(self.verify_ssl, bool):
+            raise ValueError("FNOS 配置 verify_ssl 必须是布尔值")
+        if not isinstance(self.use_system_proxy, bool):
+            raise ValueError("FNOS 配置 use_system_proxy 必须是布尔值")
+        if self.base_url:
+            parsed = urlsplit(self.base_url)
+            if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username or parsed.password:
+                raise ValueError("FNOS 地址必须是有效的 HTTP/HTTPS 地址")
+        if self.storage_state is not None and not isinstance(self.storage_state, dict):
+            raise ValueError("FNOS storage_state 必须是 JSON object")
+
+    @property
+    def has_api_access(self) -> bool:
+        return all(isinstance(value, str) and value.strip() for value in (self.base_url, self.cookie, self.device_id))
 
     @classmethod
     def from_mapping(cls, payload: Mapping[str, object]) -> "FnosCredential":
@@ -100,6 +124,9 @@ class FnosConfigStore:
         nas_download_dir: str | None,
     ) -> FnosConfig:
         current = self.load()
+        identity_changed = (current.credential.base_url or "").rstrip("/") != (self._text(base_url) or "").rstrip(
+            "/"
+        ) or current.credential.username != self._text(username)
         updated = replace(
             current,
             credential=replace(
@@ -107,6 +134,9 @@ class FnosConfigStore:
                 base_url=self._text(base_url),
                 username=self._text(username),
                 password=self._text(password),
+                cookie=None if identity_changed else current.credential.cookie,
+                device_id=None if identity_changed else current.credential.device_id,
+                storage_state=None if identity_changed else current.credential.storage_state,
             ),
             transfer_root_dir=self._text(transfer_root_dir),
             nas_download_dir=self._text(nas_download_dir),
@@ -115,32 +145,10 @@ class FnosConfigStore:
         return updated
 
     def _load_payload(self) -> dict[str, object]:
-        if not self._config_path.exists():
-            return {}
-        payload = json.loads(self._config_path.read_text(encoding="utf-8-sig"))
-        if not isinstance(payload, dict):
-            raise ValueError(f"FNOS 配置必须是 JSON object: {self._config_path}")
-        return dict(payload)
+        return read_json(self._config_path, expected_type=dict, missing={})
 
     def _atomic_write(self, payload: Mapping[str, object]) -> None:
-        self._config_path.parent.mkdir(parents=True, exist_ok=True)
-        temporary_path: Path | None = None
-        try:
-            with NamedTemporaryFile(
-                mode="w",
-                encoding="utf-8",
-                dir=self._config_path.parent,
-                prefix=f".{self._config_path.name}.",
-                suffix=".tmp",
-                delete=False,
-            ) as temporary_file:
-                temporary_file.write(json.dumps(payload, ensure_ascii=False, indent=2))
-                temporary_file.write("\n")
-                temporary_path = Path(temporary_file.name)
-            temporary_path.replace(self._config_path)
-        finally:
-            if temporary_path is not None:
-                temporary_path.unlink(missing_ok=True)
+        atomic_write_json(self._config_path, dict(payload))
 
     @staticmethod
     def _text(value: object) -> str | None:
@@ -170,14 +178,11 @@ class FnosCredentialStore:
         password: str | None,
     ) -> FnosCredential:
         current = self._config_store.load()
-        updated = replace(
-            current,
-            credential=replace(
-                current.credential,
-                base_url=FnosConfig._text(base_url),
-                username=FnosConfig._text(username),
-                password=FnosConfig._text(password),
-            ),
+        updated = self._config_store.update_visible_fields(
+            base_url=base_url,
+            username=username,
+            password=password,
+            transfer_root_dir=current.transfer_root_dir,
+            nas_download_dir=current.nas_download_dir,
         )
-        self._config_store.save(updated)
         return updated.credential

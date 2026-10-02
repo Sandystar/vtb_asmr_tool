@@ -1,12 +1,11 @@
 from __future__ import annotations
 
-import json
 from copy import deepcopy
 from dataclasses import dataclass, field
 from pathlib import Path
-from tempfile import NamedTemporaryFile
 from typing import Mapping
 
+from spider_vtbasmr.storage import atomic_write_json, read_json
 
 _REQUIRED_FIELDS = ("name", "url", "archive_file_path", "save_dir_path")
 
@@ -68,6 +67,9 @@ class VtbListConfigStore:
         self._atomic_write(payload)
         return normalized
 
+    def validate(self, config: VtbListConfig) -> None:
+        self._normalize(config)
+
     def _normalize(self, config: VtbListConfig) -> VtbListConfig:
         items: list[VtbListItem] = []
         used_keys: set[str] = set()
@@ -94,17 +96,11 @@ class VtbListConfigStore:
         return VtbListConfig(tuple(items))
 
     def _load_payload(self) -> dict[str, object]:
-        if not self._config_path.exists():
-            return {}
-        payload = json.loads(self._config_path.read_text(encoding="utf-8-sig"))
-        if not isinstance(payload, dict):
-            raise ValueError(f"VTB 列表配置必须是 JSON object: {self._config_path}")
-        return dict(payload)
+        return read_json(self._config_path, expected_type=dict, missing={})
 
     def _build_item(self, tag_name: str, payload: Mapping[str, object]) -> VtbListItem:
         fields = {
-            field_name: self._required_payload_text(payload, field_name, tag_name)
-            for field_name in _REQUIRED_FIELDS
+            field_name: self._required_payload_text(payload, field_name, tag_name) for field_name in _REQUIRED_FIELDS
         }
         return VtbListItem(
             name=fields["name"],
@@ -112,11 +108,7 @@ class VtbListConfigStore:
             archive_file_path=fields["archive_file_path"],
             save_dir_path=fields["save_dir_path"],
             tag_name=tag_name,
-            extra_fields={
-                key: deepcopy(value)
-                for key, value in payload.items()
-                if key not in _REQUIRED_FIELDS
-            },
+            extra_fields={key: deepcopy(value) for key, value in payload.items() if key not in _REQUIRED_FIELDS},
         )
 
     def _portable_path_text(self, value: str) -> str:
@@ -130,24 +122,7 @@ class VtbListConfigStore:
             return str(resolved)
 
     def _atomic_write(self, payload: Mapping[str, object]) -> None:
-        self._config_path.parent.mkdir(parents=True, exist_ok=True)
-        temporary_path: Path | None = None
-        try:
-            with NamedTemporaryFile(
-                mode="w",
-                encoding="utf-8",
-                dir=self._config_path.parent,
-                prefix=f".{self._config_path.name}.",
-                suffix=".tmp",
-                delete=False,
-            ) as temporary_file:
-                temporary_file.write(json.dumps(payload, ensure_ascii=False, indent=2))
-                temporary_file.write("\n")
-                temporary_path = Path(temporary_file.name)
-            temporary_path.replace(self._config_path)
-        finally:
-            if temporary_path is not None:
-                temporary_path.unlink(missing_ok=True)
+        atomic_write_json(self._config_path, dict(payload))
 
     @staticmethod
     def _required_payload_text(

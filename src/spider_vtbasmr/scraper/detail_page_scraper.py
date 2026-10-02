@@ -1,5 +1,5 @@
-from dataclasses import asdict, dataclass
 import re
+from dataclasses import asdict, dataclass
 
 from spider_vtbasmr.browser.playwright_browser_client import BrowserSession, PlaywrightBrowserClient
 from spider_vtbasmr.manager.config_manager import ConfigManager

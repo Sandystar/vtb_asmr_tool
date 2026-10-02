@@ -69,9 +69,7 @@ class CrawlPage(QWidget):
         self._progress_total.setText(str(resolved_total))
         self._progress_bar.setRange(0, resolved_total or 1)
         self._progress_bar.setValue(resolved_current)
-        self._progress_bar.setFormat(
-            f"{resolved_current} / {resolved_total}" if resolved_total else "等待任务"
-        )
+        self._progress_bar.setFormat(f"{resolved_current} / {resolved_total}" if resolved_total else "等待任务")
 
     def _build(self) -> None:
         layout = QVBoxLayout(self)

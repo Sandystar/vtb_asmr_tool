@@ -118,7 +118,9 @@ class TagPageScraper:
             published_at_locator = current_post.locator(".grid-meta .time")
             excerpt_locator = current_post.locator(".excerpt")
 
-            published_at = published_at_locator.inner_text().replace("\n", " ").strip() if published_at_locator.count() > 0 else ""
+            published_at = (
+                published_at_locator.inner_text().replace("\n", " ").strip() if published_at_locator.count() > 0 else ""
+            )
             price_label = price_locator.inner_text().replace("\n", " ").strip() if price_locator.count() > 0 else ""
             excerpt = excerpt_locator.inner_text().strip() if excerpt_locator.count() > 0 else ""
 

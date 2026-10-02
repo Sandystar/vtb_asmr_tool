@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import os
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -30,7 +29,6 @@ def create_application_runtime(
     project_paths: ProjectPaths | None = None,
 ) -> ApplicationRuntime:
     paths = project_paths or ProjectPaths.discover()
-    os.chdir(paths.project_root)
     application = QApplication.instance() or QApplication(list(argv or []))
     application.setApplicationName("spider-vtbasmr-gui")
     application.setOrganizationName("vtb-asmr-tool")

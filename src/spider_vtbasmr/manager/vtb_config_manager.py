@@ -2,7 +2,6 @@ import json
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-
 DEFAULT_VTB_CONFIG_PATH = Path("config/vtb_list.json")
 
 
@@ -49,7 +48,7 @@ class VtbConfigManager:
         ]
 
     def get_all_vtb_names(self) -> list[str]:
-        return [vtb_config.name for vtb_config in self.get_all_vtb_configs()]
+        return list(self._config_data)
 
     def _resolve_path(self, path_value: Path) -> Path:
         expanded_path = path_value.expanduser()

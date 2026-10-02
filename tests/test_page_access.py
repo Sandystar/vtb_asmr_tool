@@ -147,9 +147,7 @@ def test_batch_stops_after_authentication_failure(tmp_path: Path) -> None:
         crawler.crawl_vtb_list(
             tag_names=["first", "second"],
             log_file_name="batch",
-            on_progress=lambda name, current, total: progress_events.append(
-                (name, current, total)
-            ),
+            on_progress=lambda name, current, total: progress_events.append((name, current, total)),
         )
 
     assert tag_scraper.call_count == 1

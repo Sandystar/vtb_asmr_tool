@@ -1,17 +1,8 @@
 from __future__ import annotations
 
 import json
-import sys
-from pathlib import Path
-
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-SOURCE_ROOT = PROJECT_ROOT / "src"
-
-if str(SOURCE_ROOT) not in sys.path:
-    sys.path.insert(0, str(SOURCE_ROOT))
 
 from spider_vtbasmr.core import CrawlMode, PageOrder, VtbCrawler
-
 
 TARGET_LOG_FILE_NAME = "批量抓取-测试日志"
 

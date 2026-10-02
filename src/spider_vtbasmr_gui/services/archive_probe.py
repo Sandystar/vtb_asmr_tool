@@ -27,6 +27,24 @@ class SevenZipArchiveProbe:
     def detect_format(self, path: Path) -> str | None:
         if not path.is_file():
             return None
+        with path.open("rb") as source:
+            header = source.read(512)
+        for signature, archive_type in (
+            (b"7z\xbc\xaf\x27\x1c", "7z"),
+            (b"PK\x03\x04", "zip"),
+            (b"PK\x05\x06", "zip"),
+            (b"Rar!\x1a\x07", "rar"),
+            (b"\x1f\x8b", "gzip"),
+            (b"BZh", "bzip2"),
+            (b"\xfd7zXZ\x00", "xz"),
+            (b"\x28\xb5\x2f\xfd", "zstd"),
+        ):
+            if header.startswith(signature):
+                return archive_type
+        if header[257:262] == b"ustar":
+            return "tar"
+        if header[4:8] == b"ftyp" or header.startswith((b"RIFF", b"ID3", b"\x89PNG", b"\xff\xd8\xff")):
+            return None
         command = self._command(path)
         try:
             result = self._runner(

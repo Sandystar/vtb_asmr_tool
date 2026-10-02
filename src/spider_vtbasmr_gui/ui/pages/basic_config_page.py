@@ -57,11 +57,7 @@ class BasicConfigPage(QWidget):
         self._log_dir.setText(base_config.log_dir if base_config else ".data/logs")
         self._set_markers(base_config.resource_link_markers if base_config else ())
         self.set_vtb_list_config(config.vtb_list_config or VtbListConfig())
-        self._storage_state = (
-            dict(base_config.storage_state)
-            if base_config and base_config.storage_state
-            else None
-        )
+        self._storage_state = dict(base_config.storage_state) if base_config and base_config.storage_state else None
 
     def current_config(self) -> AppConfig:
         base_config = SpiderBaseConfig(
@@ -256,10 +252,7 @@ class BasicConfigPage(QWidget):
 
     def _update_marker_list_height(self) -> None:
         visible_rows = min(max(self._markers.count(), 1), 6)
-        row_heights = [
-            self._markers.sizeHintForRow(index)
-            for index in range(self._markers.count())
-        ]
+        row_heights = [self._markers.sizeHintForRow(index) for index in range(self._markers.count())]
         row_height = max([height for height in row_heights if height > 0] or [32])
         frame_height = 2 * self._markers.frameWidth() + 8
         self._markers.setFixedHeight(max(42, visible_rows * row_height + frame_height))

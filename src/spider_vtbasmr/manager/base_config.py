@@ -2,11 +2,11 @@ from __future__ import annotations
 
 from copy import deepcopy
 from dataclasses import dataclass, replace
-import json
 from pathlib import Path
-from tempfile import NamedTemporaryFile
 from typing import Mapping
 from urllib.parse import urlsplit, urlunsplit
+
+from spider_vtbasmr.storage import atomic_write_json, read_json
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,12 +73,7 @@ class BaseConfigStore:
         )
 
     def load_payload(self) -> dict[str, object]:
-        if not self._config_path.is_file():
-            raise FileNotFoundError(f"Config file not found: {self._config_path}")
-        payload = json.loads(self._config_path.read_text(encoding="utf-8-sig"))
-        if not isinstance(payload, dict):
-            raise ValueError(f"Config file must contain a JSON object: {self._config_path}")
-        return payload
+        return read_json(self._config_path, expected_type=dict)
 
     def save(self, config: SpiderBaseConfig) -> SpiderBaseConfig:
         payload = deepcopy(self.load_payload()) if self._config_path.is_file() else {}
@@ -108,24 +103,7 @@ class BaseConfigStore:
         return self.save(self.load().with_storage_state(storage_state))
 
     def _atomic_write(self, payload: Mapping[str, object]) -> None:
-        self._config_path.parent.mkdir(parents=True, exist_ok=True)
-        temporary_path: Path | None = None
-        try:
-            with NamedTemporaryFile(
-                mode="w",
-                encoding="utf-8",
-                dir=self._config_path.parent,
-                prefix=f".{self._config_path.name}.",
-                suffix=".tmp",
-                delete=False,
-            ) as temporary_file:
-                temporary_file.write(json.dumps(payload, ensure_ascii=False, indent=2))
-                temporary_file.write("\n")
-                temporary_path = Path(temporary_file.name)
-            temporary_path.replace(self._config_path)
-        finally:
-            if temporary_path is not None:
-                temporary_path.unlink(missing_ok=True)
+        atomic_write_json(self._config_path, dict(payload))
 
 
 def _normalize_markers(candidates: list[object] | tuple[object, ...]) -> tuple[str, ...]:

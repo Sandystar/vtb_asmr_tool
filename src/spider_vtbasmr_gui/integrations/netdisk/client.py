@@ -5,9 +5,10 @@ import time
 from collections import defaultdict
 from pathlib import PurePosixPath
 from typing import Any
-from urllib.parse import parse_qs, urlparse
 
+from spider_vtbasmr_gui.integrations.netdisk.errors import NetdiskAuthenticationError
 from spider_vtbasmr_gui.integrations.netdisk.gateway import NetdiskGateway, NetdiskGatewayError
+from spider_vtbasmr_gui.integrations.netdisk.paths import normalize_netdisk_path, parse_share_url
 
 
 class NetdiskClient:
@@ -16,6 +17,10 @@ class NetdiskClient:
 
     def __init__(self, gateway: NetdiskGateway) -> None:
         self._gateway = gateway
+
+    def check_auth(self) -> None:
+        """Validate NAS and Baidu access with a read-only directory request."""
+        self._list_files("/", page=1, page_size=1)
 
     def create_folder(self, folder_path: str, *, rtype: int = 0) -> dict[str, Any]:
         path = self._normalize_path(folder_path)
@@ -34,18 +39,25 @@ class NetdiskClient:
         share_url: str,
         to_path: str,
         *,
-        async_mode: int = 2,
+        async_mode: int = 0,
         ondup: str = "newcopy",
     ) -> dict[str, Any]:
         short_url, password = self._parse_share_url(share_url)
         verify_payload = self._verify_share(short_url, password)
         spwd = self._extract_spwd(verify_payload)
-        list_payload = self._list_share(short_url, spwd)
-        fsids = [
-            str(item.get("fsid", item.get("fs_id"))).strip()
-            for item in self._extract_items(list_payload)
-            if item.get("fsid", item.get("fs_id")) is not None
-        ]
+        fsids: list[str] = []
+        page = 1
+        while True:
+            items = self._extract_items(self._list_share(short_url, spwd, page=page))
+            fsids.extend(
+                str(item.get("fsid", item.get("fs_id"))).strip()
+                for item in items
+                if item.get("fsid", item.get("fs_id")) is not None
+            )
+            if len(items) < 100:
+                break
+            page += 1
+        fsids = list(dict.fromkeys(fsids))
         if not fsids:
             raise NetdiskGatewayError("分享链接中没有可转存资源")
         return self._request(
@@ -75,9 +87,11 @@ class NetdiskClient:
         *,
         rtype: int = 1,
     ) -> dict[str, Any]:
+        if not path_list or not target_path.strip():
+            raise ValueError("NAS 下载目标和网盘路径列表不能为空")
         path_to_id, failed_paths = self.resolve_file_ids(path_list)
         if failed_paths:
-            raise ValueError(f"无法解析网盘路径: {', '.join(failed_paths)}")
+            raise NetdiskGatewayError(f"无法解析网盘路径: {', '.join(failed_paths)}")
         return self._request(
             "提交 NAS 下载",
             method="POST",
@@ -141,7 +155,7 @@ class NetdiskClient:
             form_data={"pwd": password},
         )
 
-    def _list_share(self, short_url: str, spwd: str) -> dict[str, Any]:
+    def _list_share(self, short_url: str, spwd: str, *, page: int = 1) -> dict[str, Any]:
         return self._request(
             "列出分享资源",
             method="POST",
@@ -158,7 +172,7 @@ class NetdiskClient:
                 "order_by": "time",
                 "desc_order": 1,
                 "spwd": spwd,
-                "page": 1,
+                "page": page,
             },
             headers={"Content-Type": "application/x-www-form-urlencoded;charset=UTF-8"},
         )
@@ -187,6 +201,8 @@ class NetdiskClient:
         except (TypeError, ValueError) as error:
             raise NetdiskGatewayError(f"{action}失败: 响应缺少状态码") from error
         if code != 0:
+            if code in {401, 403, -6, 110, 111}:
+                raise NetdiskAuthenticationError(f"{action}失败: 认证已失效，请刷新 FNOS 认证 (code={code})")
             raise NetdiskGatewayError(f"{action}失败: code={code}")
         return payload
 
@@ -209,18 +225,8 @@ class NetdiskClient:
 
     @staticmethod
     def _parse_share_url(share_url: str) -> tuple[str, str]:
-        parsed = urlparse(share_url.strip())
-        parts = [part for part in parsed.path.split("/") if part]
-        if len(parts) < 2 or parts[0] != "s":
-            raise ValueError("百度网盘分享链接格式无效")
-        share_id = parts[-1]
-        short_url = share_id[1:] if share_id.startswith("1") else share_id
-        password = parse_qs(parsed.query).get("pwd", [""])[0].strip()
-        if password and len(password) != 4:
-            raise ValueError("分享链接提取码必须是 4 个字符")
-        return short_url, password
+        return parse_share_url(share_url)
 
     @staticmethod
     def _normalize_path(path_value: str) -> str:
-        segments = [part for part in str(path_value).replace("\\", "/").split("/") if part]
-        return "/" + "/".join(segments) if segments else "/"
+        return normalize_netdisk_path(path_value)

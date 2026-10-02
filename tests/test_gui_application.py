@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import json
 import os
+from functools import partial
 from pathlib import Path
+from threading import get_ident
 from types import SimpleNamespace
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -81,16 +83,9 @@ def test_crawl_page_uses_vertical_sections_and_updates_progress(tmp_path: Path) 
             for index in range(page_layout.count())
             if isinstance(page_layout.itemAt(index).widget(), SectionCard)
         ]
-        assert [
-            card.findChild(QLabel, "sectionTitle").text()
-            for card in cards
-        ] == ["抓取进度", "更新状态", "任务设置"]
+        assert [card.findChild(QLabel, "sectionTitle").text() for card in cards] == ["抓取进度", "更新状态", "任务设置"]
 
-        login_button = next(
-            button
-            for button in page.findChildren(QPushButton)
-            if button.text() == "登录并保存状态"
-        )
+        login_button = next(button for button in page.findChildren(QPushButton) if button.text() == "登录并保存状态")
         assert login_button.text() == "登录并保存状态"
 
         task_card = cards[2]
@@ -102,10 +97,7 @@ def test_crawl_page_uses_vertical_sections_and_updates_progress(tmp_path: Path) 
 
         page.show_crawl_progress("测试 VTB", 2, 7)
         progress_bar = page.findChild(QProgressBar, "crawlProgressBar")
-        progress_values = {
-            label.text()
-            for label in page.findChildren(QLabel, "progressMetricValue")
-        }
+        progress_values = {label.text() for label in page.findChildren(QLabel, "progressMetricValue")}
         assert progress_values == {"测试 VTB", "2", "7"}
         assert progress_bar.maximum() == 7
         assert progress_bar.value() == 2
@@ -178,12 +170,13 @@ def test_task_runner_delivers_background_result_to_qt_loop(tmp_path: Path) -> No
     runtime = create_application_runtime([], project_paths=build_test_project(tmp_path))
     results: list[object] = []
     errors: list[str] = []
+    callback_threads: list[int] = []
     loop = QEventLoop()
     runner = TaskRunner()
     try:
         runner.run(
             lambda: 42,
-            on_success=results.append,
+            on_success=lambda result: (results.append(result), callback_threads.append(get_ident())),
             on_error=lambda message, _: errors.append(message),
             on_finished=loop.quit,
         )
@@ -191,6 +184,68 @@ def test_task_runner_delivers_background_result_to_qt_loop(tmp_path: Path) -> No
         loop.exec()
         assert results == [42]
         assert errors == []
+        assert callback_threads == [get_ident()]
+        assert runner._active_tasks == {}
     finally:
         runtime.window.close()
         os.chdir(original_cwd)
+
+
+def test_task_failure_and_cleanup_are_delivered_on_gui_thread(tmp_path: Path) -> None:
+    runtime = create_application_runtime([], project_paths=build_test_project(tmp_path))
+    errors: list[tuple[str, int]] = []
+    loop = QEventLoop()
+    runner = TaskRunner()
+
+    def fail() -> None:
+        raise ValueError("test failure")
+
+    try:
+        runner.run(
+            fail,
+            on_success=lambda _: None,
+            on_error=lambda message, _: errors.append((message, get_ident())),
+            on_finished=loop.quit,
+        )
+        QTimer.singleShot(3000, loop.quit)
+        loop.exec()
+        assert errors == [("test failure", get_ident())]
+        assert runner._active_tasks == {}
+    finally:
+        runtime.window.close()
+
+
+def test_repeated_tasks_release_native_workers_and_keep_callbacks_on_gui_thread(qt_application) -> None:
+    runner = TaskRunner()
+    runner._thread_pool.setMaxThreadCount(2)
+    loop = QEventLoop()
+    completed: list[bool] = []
+    results: list[int] = []
+    errors: list[str] = []
+    callback_threads: list[int] = []
+
+    def task(index: int) -> int:
+        if index % 2:
+            raise ValueError("expected failure")
+        return index
+
+    def finish() -> None:
+        completed.append(True)
+        callback_threads.append(get_ident())
+        if len(completed) == 20:
+            QTimer.singleShot(50, loop.quit)
+
+    for index in range(20):
+        runner.run(
+            partial(task, index),
+            on_success=results.append,
+            on_error=lambda message, _: errors.append(message),
+            on_finished=finish,
+        )
+    QTimer.singleShot(3000, loop.quit)
+    loop.exec()
+    assert sorted(results) == list(range(0, 20, 2))
+    assert len(errors) == 10
+    assert callback_threads == [get_ident()] * 20
+    assert not runner._active_tasks
+    assert not runner._completed_tasks

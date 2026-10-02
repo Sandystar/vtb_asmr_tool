@@ -45,7 +45,10 @@ class ApplicationController(QObject):
         )
         self._transfer = ResourceTransferController(
             window.resource_transfer_page,
-            ResourceTransferService(context_provider),
+            ResourceTransferService(
+                context_provider,
+                report_directory=context_provider.project_paths.project_root / ".data" / "transfers",
+            ),
             self._tasks,
             self,
         )

@@ -35,6 +35,11 @@ class AppConfigManager:
     def save(self, config: AppConfig) -> AppConfig:
         paths = self._project_paths
         updated = config
+        # Validate every section before the first write to avoid partial saves on invalid input.
+        if config.vtb_list_config is not None:
+            VtbListConfigStore(paths.vtb_list_config_path, project_root=paths.project_root).validate(
+                config.vtb_list_config
+            )
 
         if config.spider_base_config is not None:
             updated = replace(
@@ -94,21 +99,23 @@ class AppConfigManager:
             project_root=paths.project_root,
         )
         current = store.load() if paths.spider_base_config_path.is_file() else None
+        identity_changed = current is not None and (
+            current.login_url.rstrip("/") != submitted.login_url.strip().rstrip("/")
+            or current.username != submitted.username.strip()
+        )
         persisted = replace(
             submitted,
             login_url=submitted.login_url.strip(),
             username=submitted.username.strip(),
             password=submitted.password.strip(),
             resource_link_markers=tuple(
-                dict.fromkeys(
-                    marker.strip()
-                    for marker in submitted.resource_link_markers
-                    if marker.strip()
-                )
+                dict.fromkeys(marker.strip() for marker in submitted.resource_link_markers if marker.strip())
             ),
             log_dir=submitted.log_dir.strip(),
             storage_state=(
-                current.storage_state
+                None
+                if identity_changed
+                else current.storage_state
                 if current is not None and current.storage_state is not None
                 else submitted.storage_state
             ),

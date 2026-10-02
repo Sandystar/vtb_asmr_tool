@@ -1,12 +1,12 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
 from urllib.parse import urlparse
 
-from spider_vtbasmr.browser.playwright_browser_client import PlaywrightBrowserClient
+from spider_vtbasmr.browser.playwright_browser_client import BrowserSession, PlaywrightBrowserClient
 from spider_vtbasmr.manager.archive_manager import ArchiveManager
 from spider_vtbasmr.manager.config_manager import ConfigManager
 from spider_vtbasmr.manager.log_manager import LogManager, LogRecord
@@ -61,12 +61,16 @@ class BatchCrawlResult:
     crawl_summaries: list[VtbCrawlSummary]
     failed_tag_names: list[str]
     log_file_path: str
+    failed_tag_errors: dict[str, str] = field(default_factory=dict)
+    stopped_reason: str = "completed"
 
     def to_dict(self) -> dict[str, object]:
         return {
             "crawl_summaries": [crawl_summary.to_dict() for crawl_summary in self.crawl_summaries],
             "failed_tag_names": self.failed_tag_names,
             "log_file_path": self.log_file_path,
+            "failed_tag_errors": self.failed_tag_errors,
+            "stopped_reason": self.stopped_reason,
         }
 
 
@@ -102,6 +106,7 @@ class VtbCrawler:
         log_file_name: str | None = None,
         is_headless: bool = True,
         timeout_milliseconds: int = 60000,
+        browser_session: BrowserSession | None = None,
     ) -> VtbCrawlSummary:
         vtb_config = self._vtb_config_manager.get_vtb_config(tag_name)
         archive_manager = ArchiveManager(vtb_config.archive_file_path)
@@ -115,14 +120,15 @@ class VtbCrawler:
         self._print_progress(
             tag_name=vtb_config.name,
             message=(
-                f"prepare crawl_mode={crawl_mode.value} page_order={page_order.value} "
-                f"first_page={vtb_config.url}"
+                f"prepare crawl_mode={crawl_mode.value} page_order={page_order.value} first_page={vtb_config.url}"
             ),
         )
-        browser_session = self._browser_client.open_logged_in_browser_session(
-            storage_state=login_state or {},
-            is_headless=is_headless,
-        )
+        owns_session = browser_session is None
+        if browser_session is None:
+            browser_session = self._browser_client.open_logged_in_browser_session(
+                storage_state=login_state or {},
+                is_headless=is_headless,
+            )
 
         processed_page_count = 0
         processed_cover_count = 0
@@ -147,8 +153,7 @@ class VtbCrawler:
             self._print_progress(
                 tag_name=vtb_config.name,
                 message=(
-                    f"start crawl_mode={crawl_mode.value} page_order={page_order.value} "
-                    f"page_count={len(page_urls)}"
+                    f"start crawl_mode={crawl_mode.value} page_order={page_order.value} page_count={len(page_urls)}"
                 ),
             )
 
@@ -233,6 +238,19 @@ class VtbCrawler:
                         ),
                     )
 
+                    log_file_path = log_manager.append(
+                        LogRecord(
+                            tag_name=current_tag_page_result.tag_name,
+                            published_at=detail_page_result.published_at or cover_item.published_at,
+                            saved_detail_file_path=str(saved_detail_file_path),
+                            download_links=detail_page_result.download_links,
+                        )
+                    )
+                    self._print_progress(
+                        tag_name=vtb_config.name,
+                        message=f"log appended file={log_file_path}",
+                    )
+
                     if self._should_add_to_archive(detail_page_result):
                         archive_added = self._add_archive_item_immediately(
                             archive_manager=archive_manager,
@@ -249,19 +267,6 @@ class VtbCrawler:
                             ),
                         )
 
-                    log_file_path = log_manager.append(
-                        LogRecord(
-                            tag_name=current_tag_page_result.tag_name,
-                            published_at=detail_page_result.published_at or cover_item.published_at,
-                            saved_detail_file_path=str(saved_detail_file_path),
-                            download_links=detail_page_result.download_links,
-                        )
-                    )
-                    self._print_progress(
-                        tag_name=vtb_config.name,
-                        message=f"log appended file={log_file_path}",
-                    )
-
                     if detail_page_result.access_status == "daily_limit_reached":
                         stopped_reason = "daily_limit_reached"
                         should_stop_crawl = True
@@ -274,7 +279,8 @@ class VtbCrawler:
                 if should_stop_crawl:
                     break
         finally:
-            self._browser_client.close_browser_session(browser_session)
+            if owns_session:
+                self._browser_client.close_browser_session(browser_session)
 
         self._print_progress(
             tag_name=vtb_config.name,
@@ -318,6 +324,8 @@ class VtbCrawler:
     ) -> BatchCrawlResult:
         crawl_summaries: list[VtbCrawlSummary] = []
         failed_tag_names: list[str] = []
+        failed_tag_errors: dict[str, str] = {}
+        stopped_reason = "completed"
         shared_log_manager = LogManager(
             log_file_name=log_file_name,
             config_manager=self._config_manager,
@@ -325,35 +333,52 @@ class VtbCrawler:
         resolved_tag_names = tag_names if tag_names is not None else self._vtb_config_manager.get_all_vtb_names()
         total_count = len(resolved_tag_names)
 
-        for current_count, tag_name in enumerate(resolved_tag_names, start=1):
-            if on_progress is not None:
-                on_progress(tag_name, current_count, total_count)
-            self._print_batch_progress(message=f"start tag={tag_name}")
-            try:
-                crawl_summary = self.crawl_single_vtb(
-                    tag_name=tag_name,
-                    crawl_mode=crawl_mode,
-                    page_order=page_order,
-                    log_file_name=shared_log_manager.log_file_name,
+        shared_session = None
+        try:
+            if resolved_tag_names:
+                shared_session = self._browser_client.open_logged_in_browser_session(
+                    storage_state=self._config_manager.get_storage_state() or {},
                     is_headless=is_headless,
-                    timeout_milliseconds=timeout_milliseconds,
                 )
-            except AuthenticationRequiredError:
-                raise
-            except Exception as error:
-                failed_tag_names.append(tag_name)
-                self._print_batch_progress(message=f"failed tag={tag_name} error={error}")
-                continue
+            for current_count, tag_name in enumerate(resolved_tag_names, start=1):
+                if on_progress is not None:
+                    on_progress(tag_name, current_count, total_count)
+                self._print_batch_progress(message=f"start tag={tag_name}")
+                try:
+                    crawl_summary = self.crawl_single_vtb(
+                        tag_name=tag_name,
+                        crawl_mode=crawl_mode,
+                        page_order=page_order,
+                        log_file_name=shared_log_manager.log_file_name,
+                        is_headless=is_headless,
+                        timeout_milliseconds=timeout_milliseconds,
+                        browser_session=shared_session,
+                    )
+                except AuthenticationRequiredError:
+                    raise
+                except Exception as error:
+                    failed_tag_names.append(tag_name)
+                    failed_tag_errors[tag_name] = str(error)
+                    self._print_batch_progress(message=f"failed tag={tag_name} error={error}")
+                    continue
 
-            crawl_summaries.append(crawl_summary)
-            self._print_batch_progress(
-                message=f"completed tag={tag_name} stopped_reason={crawl_summary.stopped_reason}"
-            )
+                crawl_summaries.append(crawl_summary)
+                self._print_batch_progress(
+                    message=f"completed tag={tag_name} stopped_reason={crawl_summary.stopped_reason}"
+                )
+                if crawl_summary.stopped_reason == "daily_limit_reached":
+                    stopped_reason = "daily_limit_reached"
+                    break
+        finally:
+            if shared_session is not None:
+                self._browser_client.close_browser_session(shared_session)
 
         return BatchCrawlResult(
             crawl_summaries=crawl_summaries,
             failed_tag_names=failed_tag_names,
             log_file_path=str(shared_log_manager.log_file_path),
+            failed_tag_errors=failed_tag_errors,
+            stopped_reason=stopped_reason,
         )
 
     @staticmethod
@@ -381,9 +406,7 @@ class VtbCrawler:
         archive_match_value: str,
     ) -> bool:
         archive_candidates = [
-            archive_candidate
-            for archive_candidate in [archive_item_id, archive_match_value]
-            if archive_candidate
+            archive_candidate for archive_candidate in [archive_item_id, archive_match_value] if archive_candidate
         ]
         if not archive_candidates:
             return False

@@ -1,18 +1,10 @@
 from __future__ import annotations
 
 import json
-import sys
-from pathlib import Path
-
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-SOURCE_ROOT = PROJECT_ROOT / "src"
-
-if str(SOURCE_ROOT) not in sys.path:
-    sys.path.insert(0, str(SOURCE_ROOT))
 
 from spider_vtbasmr.manager.vtb_config_manager import VtbConfigManager
 from spider_vtbasmr.scraper.detail_page_scraper import DetailPageScraper
-
+from spider_vtbasmr.storage import atomic_write_json
 
 TARGET_TAG_NAME = "利香"
 
@@ -43,10 +35,7 @@ def main() -> None:
 
         detail_page_result["download_links"] = fixed_download_links
         json_data["detail_page_result"] = detail_page_result
-        json_file_path.write_text(
-            json.dumps(json_data, ensure_ascii=False, indent=2),
-            encoding="utf-8",
-        )
+        atomic_write_json(json_file_path, json_data)
         fixed_saved_file_count += 1
         print(f"fixed saved file {json_file_path}")
 
