@@ -458,24 +458,32 @@ func (c *Client) ResolveFileIDs(ctx context.Context, pathList []string) (map[str
 	return resolved, failed, nil
 }
 
-// ListDownloadTasks queries FNOS Baidu Netdisk fileTask/list for current download tasks.
+// ListDownloadTasks queries FNOS Baidu Netdisk fileTask/list (running + completed).
 func (c *Client) ListDownloadTasks(ctx context.Context) ([]FileTask, error) {
-	// FNOS fileTask/list accepts GET or POST; try GET first then POST fallback.
-	params := url.Values{
-		"type":     {"download"},
-		"page":     {"1"},
-		"pageSize": {"50"},
-	}
-	payload, err := c.requestJSON(ctx, http.MethodGet, "/app-baidu-netdisk/api/v1/fileTask/list", params, nil, nil)
+	running, err := c.listFileTasksByType(ctx, 2, 1)
 	if err != nil {
-		payload, err = c.requestJSON(ctx, http.MethodPost, "/app-baidu-netdisk/api/v1/fileTask/list", nil, nil, map[string]any{
-			"type":     "download",
-			"page":     1,
-			"pageSize": 50,
-		})
-		if err != nil {
-			return nil, err
-		}
+		return nil, err
+	}
+	completed, _ := c.listFileTasksByType(ctx, 2, 2)
+	return append(running, completed...), nil
+}
+
+// ListRunningDownloadTasks queries only active/running download tasks (transferType=2, listType=1).
+func (c *Client) ListRunningDownloadTasks(ctx context.Context) ([]FileTask, error) {
+	return c.listFileTasksByType(ctx, 2, 1)
+}
+
+func (c *Client) listFileTasksByType(ctx context.Context, transferType, listType int) ([]FileTask, error) {
+	payload, err := c.checkedRequest(ctx, "查询下载任务列表", http.MethodPost, "/app-baidu-netdisk/api/v1/fileTask/list", nil, nil, map[string]any{
+		"transferType": transferType,
+		"listType":     listType,
+		"page":         1,
+		"pageSize":     100,
+		"sortBy":       "name",
+		"order":        "desc",
+	})
+	if err != nil {
+		return nil, err
 	}
 	items := extractTaskItems(payload)
 	tasks := make([]FileTask, 0, len(items))
@@ -486,7 +494,7 @@ func (c *Client) ListDownloadTasks(ctx context.Context) ([]FileTask, error) {
 			TargetPath: firstNonEmptyStr(it, "targetPath", "localPath", "path"),
 			RawStatus:  int(firstInt64(it, "status", "state")),
 			TotalSize:  firstInt64(it, "totalSize", "size", "fileSize"),
-			FinishSize: firstInt64(it, "finishSize", "completedSize", "downloadSize"),
+			FinishSize: firstInt64(it, "finishSize", "completedSize", "downloadSize", "transferredSize"),
 			Speed:      firstInt64(it, "speed", "downloadSpeed"),
 		}
 		if t.TotalSize > 0 {
@@ -494,6 +502,8 @@ func (c *Client) ListDownloadTasks(ctx context.Context) ([]FileTask, error) {
 			if t.Progress > 100 {
 				t.Progress = 100
 			}
+		} else if listType == 2 {
+			t.Progress = 100
 		}
 		t.Status = mapTaskStatus(t.RawStatus, firstNonEmptyStr(it, "statusText"))
 		tasks = append(tasks, t)
@@ -888,16 +898,19 @@ func mapTaskStatus(code int, text string) string {
 	if text != "" {
 		return text
 	}
+	// FNOS Baidu Netdisk Wt enum: 0=PENDING, 1=WAITING, 3=RUNNING, 4=PAUSED, 5=COMPLETED, 6=FAILED
 	switch code {
 	case 0:
 		return "pending"
 	case 1:
+		return "waiting"
+	case 3:
 		return "downloading"
-	case 2:
+	case 4:
 		return "paused"
-	case 3, 200:
+	case 5:
 		return "completed"
-	case 4, -1:
+	case 6:
 		return "failed"
 	default:
 		return fmt.Sprintf("status_%d", code)

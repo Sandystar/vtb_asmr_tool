@@ -47,4 +47,14 @@ func TestLivePureGoFnosLogin(t *testing.T) {
 		t.Fatalf("expected cookie and device_id, got %+v", res)
 	}
 	t.Logf("Pure-Go FNOS login succeeded! device_id=%s cookie_len=%d", res.DeviceID, len(res.Cookie))
+	tasks, err := client.ListDownloadTasks(ctx)
+	if err != nil {
+		t.Fatalf("ListDownloadTasks failed: %v", err)
+	}
+	t.Logf("ListDownloadTasks returned %d tasks", len(tasks))
+	for i, tk := range tasks {
+		if i < 5 {
+			t.Logf("  task[%d]: id=%s name=%s status=%s(raw=%d) progress=%.1f%%", i, tk.TaskID, tk.Name, tk.Status, tk.RawStatus, tk.Progress)
+		}
+	}
 }

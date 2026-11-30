@@ -388,31 +388,27 @@ func (o *Orchestrator) execute(ctx context.Context, req RunRequest) {
 				if ctx.Err() != nil {
 					return StageWarning, "等待下载已取消"
 				}
-				tasks, err := fnosClient.ListDownloadTasks(ctx)
+				runningTasks, err := fnosClient.ListRunningDownloadTasks(ctx)
 				if err != nil {
 					o.log.Warn("Poll fileTask/list failed", "stage", "wait_download", "err", err)
 				} else {
 					active := 0
 					failed := 0
-					completed := 0
-					for _, t := range tasks {
-						// Match tasks related to current batch or overall active downloads
-						if batchName != "" && !strings.Contains(t.Name, batchName) && !strings.Contains(t.TargetPath, batchName) {
-							if t.Status == "downloading" || t.Status == "pending" {
-								active++
-							}
-							continue
-						}
+					paused := 0
+					for _, t := range runningTasks {
 						switch t.Status {
-						case "completed":
-							completed++
 						case "failed":
 							failed++
+						case "paused":
+							paused++
+						case "completed":
+							// ignore
 						default:
+							// pending, waiting, downloading
 							active++
 						}
 					}
-					o.log.Info("Polling NAS download", "stage", "wait_download", "active", active, "completed", completed, "failed", failed)
+					o.log.Info("Polling NAS download", "stage", "wait_download", "active", active, "paused", paused, "failed", failed)
 					if active == 0 {
 						if failed > 0 {
 							return StageWarning, fmt.Sprintf("下载结束但存在 %d 个失败任务，将继续处理已完成文件", failed)
@@ -442,9 +438,13 @@ func (o *Orchestrator) execute(ctx context.Context, req RunRequest) {
 	if req.RunDecompress {
 		o.runStage("decompress", func() (StageStatus, string) {
 			cfg = o.cfgMgr.Get()
+			localRoot := config.ResolvePath(cfg.Fnos.LocalDownloadDir)
 			sourceDir := batchLocalDir
 			if sourceDir == "" {
-				sourceDir = config.ResolvePath(cfg.Fnos.LocalDownloadDir)
+				sourceDir = localRoot
+			} else if _, err := os.Stat(sourceDir); err != nil && localRoot != "" {
+				// Fall back to local_download_dir if NAS downloaded directly without batch wrapper folder
+				sourceDir = localRoot
 			}
 			outDir := config.ResolvePath(cfg.Decompress.OutputDir)
 			if sourceDir == "" || outDir == "" {
