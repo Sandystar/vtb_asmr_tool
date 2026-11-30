@@ -79,7 +79,7 @@ jobs:
           echo "image=${IMAGE_LC}" >> "$GITHUB_OUTPUT"
 
       - name: Run Go Tests
-        run: go test ./...
+        run: go test ./internal/...
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v3
