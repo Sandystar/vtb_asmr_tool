@@ -1,2 +1,0 @@
-# Install the project itself; pyproject.toml is the single dependency definition.
--e .

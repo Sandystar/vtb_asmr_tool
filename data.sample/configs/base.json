@@ -1,0 +1,89 @@
+{
+  "language": "zh-CN",
+  "theme": "system",
+  "log_level": "info",
+  "log_retention_days": 7,
+  "proxy_url": "http://127.0.0.1:7890",
+  "web_auth": {
+    "enabled": false,
+    "username": "admin",
+    "password": ""
+  },
+  "site": {
+    "base_url": "https://vtbasmr.cc",
+    "login_url": "https://vtbasmr.cc/login?redirect_to=https://vtbasmr.cc/",
+    "username": "",
+    "password": "",
+    "cookie_header": "",
+    "resource_link_markers": [
+      "https://pan.baidu.com/s"
+    ],
+    "request_timeout_sec": 30,
+    "use_system_proxy": true
+  },
+  "vtb_targets": [
+    {
+      "name": "示例主播",
+      "url": "https://vtbasmr.cc/tag/example",
+      "enabled": true,
+      "crawl_mode": "until_archived",
+      "page_order": "ascending"
+    }
+  ],
+  "fnos": {
+    "base_url": "http://192.168.0.101:5666",
+    "username": "",
+    "password": "",
+    "cookie": "",
+    "device_id": "",
+    "appid": "116623829",
+    "product": "netdisk",
+    "verify_ssl": false,
+    "use_system_proxy": false,
+    "transfer_root_dir": "/00-vtbasmr.net",
+    "nas_download_dir": "/vol2/1000/UserData/Download/BaiduNetdisk/asmrdh.net",
+    "local_download_dir": "/downloads",
+    "poll_interval_sec": 10,
+    "download_timeout_minutes": 240
+  },
+  "decompress": {
+    "output_dir": "/decompress",
+    "default_passwords": [
+      "asmrdh.net"
+    ],
+    "max_depth": 3,
+    "skip_existing_same_size": true,
+    "cleanup_after_archive": true
+  },
+  "webdav": {
+    "enabled": true,
+    "url": "http://192.168.0.102:5005",
+    "target_path": "/Share/Media/02-福利姬",
+    "username": "",
+    "password": "",
+    "verify_ssl": false,
+    "connect_timeout_sec": 5,
+    "skip_existing_same_size": true
+  },
+  "git_sync": {
+    "enabled": true,
+    "use_proxy": true,
+    "work_dir": "/work",
+    "repo_url": "https://github.com/your-user/vtb_asmr_work.git",
+    "branch": "main",
+    "token": "",
+    "author_name": "vtb-asmr-bot",
+    "author_email": "bot@local"
+  },
+  "scheduler": {
+    "enabled": false,
+    "cron_expr": "0 3 * * 0",
+    "run_git_pull": true,
+    "run_crawl": true,
+    "run_transfer": true,
+    "run_wait_download": true,
+    "run_decompress": true,
+    "run_webdav_archive": true,
+    "run_git_push": true
+  }
+}

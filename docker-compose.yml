@@ -1,0 +1,18 @@
+services:
+  vtb-asmr-tool:
+    image: ghcr.io/sandystar/vtb_asmr_tool:latest
+    container_name: vtb-asmr-tool
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      - TZ=Asia/Shanghai
+      - PORT=2333
+      - VTB_ASMR_DATA_DIR=/app/data
+      # Optional Web BasicAuth password override:
+      # - VTB_WEB_USERNAME=admin
+      # - VTB_WEB_PASSWORD=your-secret
+    volumes:
+      - /vol3/1000/Document/Download/VTBDownloadTool/Data:/app/data
+      - /vol3/1000/Document/Download/VTBDownloadTool/Download:/downloads
+      - /vol3/1000/Document/Download/VTBDownloadTool/Decompress:/decompress
+      - /vol3/1000/Document/Download/VTBDownloadTool/Work:/work
