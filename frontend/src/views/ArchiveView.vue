@@ -32,7 +32,7 @@ async function previewDecompress() {
   feedback.value = ''
   feedbackErr.value = false
   try {
-    discovered.value = await callBackend<DiscoveredArchive[]>('PreviewDecompress', sourceDir.value, outputDir.value)
+    discovered.value = (await callBackend<DiscoveredArchive[]>('PreviewDecompress', sourceDir.value, outputDir.value)) || []
   } catch (e: unknown) {
     feedbackErr.value = true
     feedback.value = e instanceof Error ? e.message : String(e)
@@ -209,7 +209,7 @@ onMounted(async () => {
         </div>
       </div>
 
-      <div v-if="pending && pending.files.length > 0" class="space-y-1 max-h-56 overflow-y-auto">
+      <div v-if="pending?.files && pending.files.length > 0" class="space-y-1 max-h-56 overflow-y-auto">
         <div
           v-for="f in pending.files"
           :key="f.local_path"

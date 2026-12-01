@@ -171,7 +171,7 @@ func Discover(sourceRoot, outputRoot string) ([]DiscoveredArchive, error) {
 		return nil, fmt.Errorf("source directory does not exist: %s", srcAbs)
 	}
 
-	var discovered []DiscoveredArchive
+	discovered := make([]DiscoveredArchive, 0)
 	err = filepath.WalkDir(srcAbs, func(p string, d os.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return nil

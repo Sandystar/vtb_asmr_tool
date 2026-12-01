@@ -18,7 +18,7 @@ const feedbackErr = ref(false)
 async function refreshAll() {
   try {
     fnosStatus.value = await callBackend<FnosStatus>('GetFnosStatus')
-    logFiles.value = await callBackend<string[]>('ListCrawlLogs')
+    logFiles.value = (await callBackend<string[]>('ListCrawlLogs')) || []
     if (!selectedLog.value && logFiles.value.length > 0) {
       selectedLog.value = logFiles.value[0]
     }
@@ -79,7 +79,7 @@ async function submitTransfer() {
 async function refreshTasks() {
   busy.value = true
   try {
-    tasks.value = await callBackend<FileTask[]>('ListDownloadTasks')
+    tasks.value = (await callBackend<FileTask[]>('ListDownloadTasks')) || []
   } catch (e: unknown) {
     feedbackErr.value = true
     feedback.value = e instanceof Error ? e.message : String(e)

@@ -1025,7 +1025,7 @@ func ListLogFiles(workDir string) ([]string, error) {
 		}
 		return nil, err
 	}
-	var files []string
+	files := make([]string, 0)
 	for _, e := range entries {
 		if !e.IsDir() && strings.HasSuffix(strings.ToLower(e.Name()), ".json") {
 			files = append(files, filepath.Join(dir, e.Name()))

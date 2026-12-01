@@ -110,7 +110,7 @@ func ScanPending(localRoot string) ([]PendingFile, int64, error) {
 	if !info.IsDir() {
 		return nil, 0, fmt.Errorf("not a directory: %s", localRoot)
 	}
-	var files []PendingFile
+	files := make([]PendingFile, 0)
 	var totalBytes int64
 	err = filepath.WalkDir(localRoot, func(p string, d os.DirEntry, walkErr error) error {
 		if walkErr != nil || d.IsDir() {
