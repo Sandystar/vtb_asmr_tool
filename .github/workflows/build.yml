@@ -133,6 +133,8 @@ jobs:
           file: tool/Dockerfile
           platforms: linux/amd64,linux/arm64
           push: true
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
           tags: |
             ghcr.io/${{ steps.repo.outputs.owner }}/vtb_asmr_tool:latest
             ghcr.io/${{ steps.repo.outputs.owner }}/vtb_asmr_tool:${{ needs.meta.outputs.version }}

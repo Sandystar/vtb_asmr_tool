@@ -23,6 +23,8 @@ RUN CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-amd64} go build -
 
 # Stage 3: Minimal Alpine runtime (target platform: linux/amd64, linux/arm64)
 FROM alpine:3.21
+LABEL org.opencontainers.image.source="https://github.com/Sandystar/vtb_asmr_tool"
+LABEL org.opencontainers.image.description="VTB ASMR - Pure-Go Automation Dashboard"
 RUN apk add --no-cache ca-certificates tzdata
 ENV TZ=Asia/Shanghai \
     PORT=8080 \
