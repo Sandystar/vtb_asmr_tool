@@ -772,7 +772,7 @@ func (s *AppService) ScanPendingWebDAV() (PendingWebDAVSummary, error) {
 func (s *AppService) RunWebDAVArchive() (webdav.ArchiveResult, error) {
 	cfg := s.cfgMgr.Get()
 	outDir := config.ResolvePath(cfg.Decompress.OutputDir)
-	return webdav.NewClient(cfg.WebDAV).ArchiveDirectory(
+	res, err := webdav.NewClient(cfg.WebDAV).ArchiveDirectory(
 		context.Background(),
 		outDir,
 		cfg.Decompress.CleanupAfterArchive,
@@ -780,6 +780,19 @@ func (s *AppService) RunWebDAVArchive() (webdav.ArchiveResult, error) {
 			s.log.Info(msg, "component", "webdav")
 		},
 	)
+	if err != nil {
+		return res, err
+	}
+	if cfg.Decompress.CleanupAfterArchive && !res.Skipped && res.FailedFiles == 0 {
+		downloadRoot := config.ResolvePath(cfg.Fnos.LocalDownloadDir)
+		removed, cleanErr := decompress.CleanupDecompressed(downloadRoot)
+		if cleanErr != nil {
+			s.log.Warn("Failed to clean up decompressed download dirs", "component", "webdav", "dir", downloadRoot, "err", cleanErr)
+		} else if removed > 0 {
+			s.log.Info("Cleaned up decompressed download dirs after WebDAV archive", "component", "webdav", "removed_dirs", removed)
+		}
+	}
+	return res, nil
 }
 
 func (s *AppService) GetGitStatus() gitsync.RepoStatus {

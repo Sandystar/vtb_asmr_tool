@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1a223f" />
+      <stop offset="100%" stop-color="#111936" />
+    </linearGradient>
+    <linearGradient id="vtbWaveGrad" x1="10" y1="14" x2="54" y2="50" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2196f3" />
+      <stop offset="100%" stop-color="#7c4dff" />
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="url(#bgGrad)" />
+  <path d="M16 32v-3a16 16 0 0 1 32 0v3" stroke="url(#vtbWaveGrad)" stroke-width="4.5" stroke-linecap="round" />
+  <rect x="11" y="30" width="8" height="16" rx="4" fill="#2196f3" />
+  <rect x="45" y="30" width="8" height="16" rx="4" fill="#7c4dff" />
+  <line x1="24" y1="34" x2="24" y2="41" stroke="#64b5f6" stroke-width="3.8" stroke-linecap="round" />
+  <line x1="29.5" y1="28" x2="29.5" y2="47" stroke="#2196f3" stroke-width="3.8" stroke-linecap="round" />
+  <line x1="35" y1="24" x2="35" y2="49.5" stroke="#7c4dff" stroke-width="3.8" stroke-linecap="round" />
+  <line x1="40.5" y1="31.5" x2="40.5" y2="43.5" stroke="#b388ff" stroke-width="3.8" stroke-linecap="round" />
+</svg>

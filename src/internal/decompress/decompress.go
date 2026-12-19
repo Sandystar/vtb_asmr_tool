@@ -24,6 +24,8 @@ import (
 
 var reDateDir = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
 
+const DecompressedMarkerFile = ".vtb_decompressed"
+
 type ArchiveFormat string
 
 const (
@@ -248,6 +250,9 @@ func Run(ctx context.Context, sourceRoot, outputRoot string, opts Options) (RunR
 		Items:          make([]ItemResult, 0, len(archives)),
 	}
 
+	dirSuccess := make(map[string]int)
+	dirFailed := make(map[string]int)
+
 	for _, item := range archives {
 		if ctx.Err() != nil {
 			break
@@ -262,17 +267,99 @@ func Run(ctx context.Context, sourceRoot, outputRoot string, opts Options) (RunR
 			ExtractedNum: extracted,
 			SkippedNum:   skipped,
 		}
+		itemDir := filepath.Dir(item.SourceFilePath)
 		if err != nil {
 			ir.ErrorMessage = err.Error()
 			res.FailedCount++
+			dirFailed[itemDir]++
 		} else {
 			res.SuccessCount++
+			dirSuccess[itemDir]++
 		}
 		res.Items = append(res.Items, ir)
 	}
 
+	for itemDir, okCount := range dirSuccess {
+		if okCount > 0 && dirFailed[itemDir] == 0 {
+			_ = os.WriteFile(filepath.Join(itemDir, DecompressedMarkerFile), []byte("ok\n"), 0o644)
+		}
+	}
+
 	res.Summary = fmt.Sprintf("解压完成：共 %d 个包，成功 %d，失败 %d", res.ProcessedCount, res.SuccessCount, res.FailedCount)
 	return res, nil
+}
+
+// CleanupDecompressed removes item directories under downloadRoot that were marked
+// as successfully decompressed, then prunes empty parent batch directories.
+func CleanupDecompressed(downloadRoot string) (int, error) {
+	if strings.TrimSpace(downloadRoot) == "" {
+		return 0, nil
+	}
+	rootAbs, err := filepath.Abs(downloadRoot)
+	if err != nil {
+		return 0, err
+	}
+	info, err := os.Stat(rootAbs)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return 0, nil
+		}
+		return 0, err
+	}
+	if !info.IsDir() {
+		return 0, nil
+	}
+
+	var markedDirs []string
+	err = filepath.WalkDir(rootAbs, func(p string, d os.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return nil
+		}
+		if !d.IsDir() && d.Name() == DecompressedMarkerFile {
+			dir := filepath.Dir(p)
+			if dir != rootAbs {
+				markedDirs = append(markedDirs, dir)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+
+	removed := 0
+	var firstErr error
+	for _, dir := range markedDirs {
+		if rmErr := os.RemoveAll(dir); rmErr != nil {
+			if firstErr == nil {
+				firstErr = rmErr
+			}
+			continue
+		}
+		removed++
+	}
+
+	pruneEmptyDirs(rootAbs)
+	return removed, firstErr
+}
+
+func pruneEmptyDirs(rootAbs string) {
+	var dirs []string
+	_ = filepath.WalkDir(rootAbs, func(p string, d os.DirEntry, err error) error {
+		if err == nil && d.IsDir() && p != rootAbs {
+			dirs = append(dirs, p)
+		}
+		return nil
+	})
+	sort.Slice(dirs, func(i, j int) bool {
+		return len(dirs[i]) > len(dirs[j])
+	})
+	for _, d := range dirs {
+		entries, err := os.ReadDir(d)
+		if err == nil && len(entries) == 0 {
+			_ = os.Remove(d)
+		}
+	}
 }
 
 func extractRecursive(ctx context.Context, archivePath, finalDir string, opts Options, depth int) (int, int, error) {

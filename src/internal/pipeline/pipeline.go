@@ -484,7 +484,6 @@ func (o *Orchestrator) execute(ctx context.Context, req RunRequest) {
 	}
 
 	// Stage 6: Pure-Go Decompress
-	decompressSucceeded := false
 	if req.RunDecompress {
 		o.runStage("decompress", func() (StageStatus, string) {
 			cfg = o.cfgMgr.Get()
@@ -526,7 +525,6 @@ func (o *Orchestrator) execute(ctx context.Context, req RunRequest) {
 			if res.FailedCount > 0 {
 				return StageWarning, res.Summary
 			}
-			decompressSucceeded = true
 			return StageSuccess, res.Summary
 		})
 	} else {
@@ -556,10 +554,14 @@ func (o *Orchestrator) execute(ctx context.Context, req RunRequest) {
 			}
 			metrics.ArchivedCount = res.UploadedFiles
 			metrics.FailedCount += res.FailedFiles
-			// If cleanup is enabled and archive succeeded cleanly, remove the downloaded batch archive dir too
-			if cfg.Decompress.CleanupAfterArchive && res.FailedFiles == 0 && decompressSucceeded && batchLocalDir != "" {
-				_ = os.RemoveAll(batchLocalDir)
-				o.log.Info("Cleaned up downloaded batch directory after WebDAV archive", "stage", "webdav_archive", "dir", batchLocalDir)
+			if cfg.Decompress.CleanupAfterArchive && res.FailedFiles == 0 {
+				downloadRoot := config.ResolvePath(cfg.Fnos.LocalDownloadDir)
+				removed, cleanErr := decompress.CleanupDecompressed(downloadRoot)
+				if cleanErr != nil {
+					o.log.Warn("Failed to clean up decompressed download dirs", "stage", "webdav_archive", "dir", downloadRoot, "err", cleanErr)
+				} else if removed > 0 {
+					o.log.Info("Cleaned up decompressed download dirs after WebDAV archive", "stage", "webdav_archive", "removed_dirs", removed)
+				}
 			}
 			if res.FailedFiles > 0 {
 				return StageWarning, res.Summary
