@@ -1,8 +1,24 @@
-* text=auto
-*.py text eol=lf
-*.toml text eol=lf
-*.md text eol=lf
-*.json text eol=lf
-*.yml text eol=lf
-*.txt text eol=lf
+# Line endings are decided here, not by each machine's core.autocrlf.
+* text=auto eol=lf
+
+# Scripts that only run correctly with CRLF on Windows.
 *.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary: never convert line endings.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.psd binary
+*.zip binary
+*.jar binary
+*.aar binary
+*.dll binary
+*.so binary
+*.a binary
+*.unitypackage binary
+*.keystore binary
+*.p12 binary
+*.mobileprovision binary

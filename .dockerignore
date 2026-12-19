@@ -1,10 +1,9 @@
 .git
-.skills
 .venv
 data
 dist
-build
-frontend/node_modules
-frontend/dist
+src/build
+src/frontend/node_modules
+src/frontend/dist
 *.exe
 *.zip

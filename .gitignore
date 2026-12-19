@@ -1,8 +1,7 @@
-# Runtime portable data & build outputs (do NOT ignore data.sample/)
-/data/
-/dist/
-/build/bin/
-/build/windows/
+# Build outputs & binaries
+dist/
+src/build/bin/
+src/build/windows/
 *.exe
 *.dll
 *.so
@@ -10,16 +9,23 @@
 *.test
 *.out
 
-# Frontend dependencies & build output
-/frontend/node_modules/
-/frontend/dist/
+# Runtime portable data (keep data.sample/ tracked)
+data/
+downloads/
+*.part
+*.log
 
-# Local skills & legacy venv
-/.skills/
-/.venv/
+# Frontend
+src/frontend/node_modules/
+src/frontend/dist/
+src/frontend/.vite/
+*.tsbuildinfo
 
-# Editor / OS
+# Local venv
+.venv/
+
+# Editor & OS files
+.idea/
+.vscode/
 .DS_Store
 Thumbs.db
-.vscode/
-.idea/

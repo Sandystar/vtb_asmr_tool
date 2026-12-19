@@ -1,12 +1,9 @@
-name: Build Release & Publish Docker Image
+name: Build & Release
 
 on:
   push:
-    branches:
-      - master
-      - main
-    tags:
-      - "v*"
+    branches: ["main", "master"]
+    tags: ["v*"]
   workflow_dispatch:
 
 permissions:
@@ -14,96 +11,128 @@ permissions:
   packages: write
 
 jobs:
+  meta:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract version from src/internal/version/version.go
+        id: ver
+        run: |
+          VER=$(grep -E 'const Version\s*=' src/internal/version/version.go | sed -E 's/.*"([^"]+)".*/\1/')
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+          echo "Detected version: ${VER}"
+
   build-windows:
-    name: Build Windows Portable Zip
+    needs: meta
     runs-on: windows-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Read Version Constant
-        id: ver
-        shell: pwsh
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: src/frontend/package-lock.json
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: src/go.mod
+      - name: Build frontend
+        working-directory: src/frontend
         run: |
-          $m = Select-String -Path "internal/version/version.go" -Pattern 'const\s+Version\s*=\s*"([^"]+)"'
-          if (-not $m) { throw "Version constant not found in internal/version/version.go" }
-          $version = $m.Matches[0].Groups[1].Value
-          echo "version=$version" >> $env:GITHUB_OUTPUT
-          Write-Host "Detected Version: $version"
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-
-      - name: Setup Go
-        uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-          cache: true
-
-      - name: Build Windows Portable Package
-        shell: cmd
-        run: call build_windows.bat
-
-      - name: Upload Windows Release Zip Artifact
+          npm ci
+          npm run build
+      - name: Build Windows portable package
+        shell: pwsh
+        env:
+          APP_VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          $root = (Get-Location).Path
+          $stage = Join-Path $root "dist/vtb_asmr_tool-$env:APP_VERSION"
+          $zip = Join-Path $root "dist/vtb_asmr_tool-$env:APP_VERSION.zip"
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Push-Location "src"
+          $env:CGO_ENABLED = "1"
+          go build -tags production -ldflags "-w -s -H windowsgui" -o "$stage/vtb_asmr_tool.exe" ./cmd/desktop
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Pop-Location
+          Copy-Item -Recurse -Force "data.sample" "$stage/data"
+          Compress-Archive -Path "$stage/*" -DestinationPath $zip -Force
+          Remove-Item -Recurse -Force $stage
+      - name: Upload Windows portable artifact
         uses: actions/upload-artifact@v4
         with:
-          name: vtb_asmr_tool-${{ steps.ver.outputs.version }}
-          path: dist/vtb_asmr_tool-${{ steps.ver.outputs.version }}.zip
-          if-no-files-found: error
+          name: vtb_asmr_tool-${{ needs.meta.outputs.version }}-windows-amd64
+          path: dist/vtb_asmr_tool-${{ needs.meta.outputs.version }}.zip
 
-      - name: Publish GitHub Release on Tag Push
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: dist/vtb_asmr_tool-${{ steps.ver.outputs.version }}.zip
-          generate_release_notes: true
-
-  publish-docker:
-    name: Build & Push GHCR Docker Image
+  build-server:
+    needs: meta
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Read Version Constant & Image Name
-        id: meta
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: src/frontend/package-lock.json
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: src/go.mod
+      - name: Build frontend
+        working-directory: src/frontend
         run: |
-          VERSION=$(sed -n 's/.*const Version = "\([^"]*\)".*/\1/p' internal/version/version.go)
-          if [ -z "$VERSION" ]; then echo "Version constant not found"; exit 1; fi
-          VER_CLEAN=$(echo "$VERSION" | sed 's/^v//')
-          IMAGE_LC=$(echo "ghcr.io/${{ github.repository }}" | tr '[:upper:]' '[:lower:]')
-          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
-          echo "ver_clean=${VER_CLEAN}" >> "$GITHUB_OUTPUT"
-          echo "image=${IMAGE_LC}" >> "$GITHUB_OUTPUT"
+          npm ci
+          npm run build
+      - name: Run Go unit tests
+        working-directory: src
+        run: go test -count=1 ./...
+      - name: Verify headless Linux server build
+        working-directory: src
+        run: CGO_ENABLED=0 go build -tags server -ldflags "-w -s" -o ../dist/vtb_asmr_tool-server ./cmd/server
 
-      - name: Run Go Tests
-        run: go test ./internal/...
+  release:
+    needs: [meta, build-windows, build-server]
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: vtb_asmr_tool-${{ needs.meta.outputs.version }}-windows-amd64
+          path: release-assets
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ needs.meta.outputs.version }}
+          name: VTB ASMR v${{ needs.meta.outputs.version }}
+          generate_release_notes: true
+          files: release-assets/*.zip
 
+  docker:
+    needs: [meta, build-server]
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v3
-
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
-
-      - name: Log in to GitHub Container Registry (GHCR)
+      - name: Log in to GitHub Container Registry
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Build and Push Multi-Arch Docker Image
+      - name: Lowercase repository owner
+        id: repo
+        run: echo "owner=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
+      - name: Build and push multi-arch Docker image
         uses: docker/build-push-action@v6
         with:
           context: .
+          file: tool/Dockerfile
           platforms: linux/amd64,linux/arm64
           push: true
           tags: |
-            ${{ steps.meta.outputs.image }}:latest
-            ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.version }}
-            ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.ver_clean }}
-            ${{ steps.meta.outputs.image }}:sha-${{ github.sha }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+            ghcr.io/${{ steps.repo.outputs.owner }}/vtb_asmr_tool:latest
+            ghcr.io/${{ steps.repo.outputs.owner }}/vtb_asmr_tool:${{ needs.meta.outputs.version }}

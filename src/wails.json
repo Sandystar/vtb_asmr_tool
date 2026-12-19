@@ -1,0 +1,22 @@
+{
+  "$schema": "https://wails.io/schemas/config.v2.json",
+  "name": "vtb_asmr_tool",
+  "outputfilename": "vtb_asmr_tool",
+  "frontend:dir": "frontend",
+  "frontend:install": "npm install",
+  "frontend:build": "npm run build",
+  "frontend:dev:watcher": "npm run dev",
+  "frontend:dev:serverUrl": "auto",
+  "wailsjsdir": "./frontend/src",
+  "author": {
+    "name": "Sandystar",
+    "email": ""
+  },
+  "info": {
+    "companyName": "vtb_asmr_tool",
+    "productName": "VTB ASMR",
+    "productVersion": "3.0.0",
+    "copyright": "Copyright (c) 2026",
+    "comments": "VTB ASMR (vtb_asmr_tool)"
+  }
+}

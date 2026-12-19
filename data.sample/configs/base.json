@@ -3,12 +3,8 @@
   "theme": "system",
   "log_level": "info",
   "log_retention_days": 7,
+  "task_history_limit": 200,
   "proxy_url": "http://127.0.0.1:7890",
-  "web_auth": {
-    "enabled": false,
-    "username": "admin",
-    "password": ""
-  },
   "site": {
     "base_url": "https://vtbasmr.cc",
     "login_url": "https://vtbasmr.cc/login?redirect_to=https://vtbasmr.cc/",
@@ -77,7 +73,10 @@
   },
   "scheduler": {
     "enabled": false,
-    "cron_expr": "0 3 * * 0",
+    "mode": "cron",
+    "interval_minutes": 360,
+    "daily_time": "03:00",
+    "cron_expression": "0 3 * * 0",
     "run_git_pull": true,
     "run_crawl": true,
     "run_transfer": true,
